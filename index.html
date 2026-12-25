@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>استعلام السعي — قسم علوم الذكاء الاصطناعي — جامعة التراث</title>
+<style>
+  :root{--navy:#021433;--maroon:#7c1d2b;--gold:#c9a24b;--bg:#f5f3ef;--card:#fff;--line:#e4dfd4;--muted:#6b6f7b}
+  *{box-sizing:border-box}
+  body{margin:0;font-family:"Segoe UI",Tahoma,Arial,sans-serif;background:var(--bg);color:#1d2330;min-height:100vh;display:flex;flex-direction:column}
+  header{background:var(--navy);color:#fff;padding:20px 16px;border-bottom:4px solid var(--gold);text-align:center}
+  header h1{margin:0;font-size:19px}
+  header p{margin:6px 0 0;font-size:13.5px;color:#d8dce6}
+  main{flex:1;width:100%;max-width:760px;margin:22px auto;padding:0 14px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:20px;box-shadow:0 2px 10px rgba(2,20,51,.06)}
+  label{display:block;font-weight:700;margin-bottom:8px}
+  .row{display:flex;gap:10px;flex-wrap:wrap}
+  input[type=text]{flex:1;min-width:220px;padding:12px 14px;border:1px solid #cfc8b8;border-radius:10px;font-size:16px;font-family:inherit}
+  input[type=text]:focus{outline:2px solid var(--gold);border-color:var(--gold)}
+  button{background:var(--maroon);color:#fff;border:0;border-radius:10px;padding:12px 22px;font-size:16px;font-weight:700;cursor:pointer;font-family:inherit}
+  button:disabled{opacity:.6;cursor:default}
+  .hint{font-size:13px;color:var(--muted);margin-top:10px;line-height:1.7}
+  .msg{margin-top:16px;padding:12px 14px;border-radius:10px;font-size:15px;display:none;line-height:1.7}
+  .msg.err{display:block;background:#fbeaea;color:#8a1c1c}
+  .msg.info{display:block;background:#eef2f8;color:var(--navy)}
+  #result{display:none;margin-top:20px}
+  .who{font-size:19px;font-weight:800;color:var(--navy);margin:0 0 2px}
+  .stageLine{font-size:14px;color:var(--maroon);font-weight:700;margin-bottom:14px}
+  table{width:100%;border-collapse:collapse;font-size:15px;margin-bottom:6px}
+  th,td{padding:11px 8px;border-bottom:1px solid var(--line);text-align:center}
+  thead th{background:var(--navy);color:#fff;font-weight:600;font-size:13.5px}
+  td.course{text-align:right;font-weight:700}
+  td.total{font-weight:800;color:var(--maroon)}
+  .absent{color:#b4532a;font-weight:700}
+  .dash{color:#aaa}
+  .note{font-size:12.5px;color:var(--muted);margin-top:4px}
+  footer{text-align:center;font-size:12px;color:var(--muted);padding:16px}
+  @media (max-width:520px){th,td{padding:9px 4px;font-size:13px}.who{font-size:17px}}
+</style>
+</head>
+<body>
+<header>
+  <h1>استعلام السعي النهائي — الفصل الدراسي الأول</h1>
+  <p>قسم علوم الذكاء الاصطناعي — كلية العلوم — جامعة التراث</p>
+</header>
+
+<main>
+  <div class="card">
+    <label for="name">اكتب اسمك الثلاثي (أو الكامل) كما هو مسجّل في الكشف</label>
+    <div class="row">
+      <input type="text" id="name" placeholder="مثال: سجاد لؤي داود" autocomplete="off" autofocus>
+      <button id="btn" type="button">عرض السعي</button>
+    </div>
+    <div class="hint">تظهر لك موادك وسعيك فقط، ولا تظهر بيانات أي طالب آخر. «غائب» تعني غياب الامتحان، و«—» تعني لم تُرصد الدرجة.</div>
+    <div id="msg" class="msg"></div>
+  </div>
+
+  <div id="result" class="card">
+    <div class="who" id="who"></div>
+    <div class="stageLine" id="stageLine"></div>
+    <table>
+      <thead>
+        <tr>
+          <th style="text-align:right">المادة</th>
+          <th>درجة التكويني (40)</th>
+          <th>درجة المد (10)</th>
+          <th>السعي النهائي (50)</th>
+        </tr>
+      </thead>
+      <tbody id="rows"></tbody>
+    </table>
+    <div class="note" id="teacherNote"></div>
+  </div>
+</main>
+
+<footer>© قسم علوم الذكاء الاصطناعي — جامعة التراث</footer>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>
+const SB_URL = 'https://rmzeipytauqtvaapteqx.supabase.co';
+const SB_KEY = 'sb_publishable_EOGNxDkkcStCsnbnf1kKIg_DBGDFck9';
+const sb = supabase.createClient(SB_URL, SB_KEY);
+
+const $ = id => document.getElementById(id);
+const nameInput = $('name'), btn = $('btn');
+
+function showMsg(text, type){ const m=$('msg'); m.textContent=text; m.className='msg '+(type||'info'); }
+function hideMsg(){ $('msg').className='msg'; $('msg').textContent=''; }
+function clean(s){ return s.trim().replace(/\s+/g,' '); }
+
+async function lookup(){
+  hideMsg(); $('result').style.display='none';
+  const name = clean(nameInput.value);
+  if(!name){ showMsg('اكتب اسمك أولاً.','err'); return; }
+  if(name.split(' ').length < 3){ showMsg('اكتب الاسم الثلاثي على الأقل (الاسم واسم الأب والجد).','err'); return; }
+
+  btn.disabled=true; btn.textContent='جاري البحث...';
+  try{
+    const { data, error } = await sb.rpc('get_my_grades', { p_name: name });
+    if(error) throw error;
+    if(!data || !data.length){
+      showMsg('لم نعثر على نتيجة مطابقة لهذا الاسم. تأكد من كتابته كاملاً كما هو مسجّل في الكشف، أو راجع رئيس القسم.','err');
+      return;
+    }
+    render(name, data);
+  }catch(e){
+    console.error(e);
+    showMsg('تعذّر الاتصال بالخادم. تأكد من الإنترنت وحاول مرة أخرى.','err');
+  }finally{
+    btn.disabled=false; btn.textContent='عرض السعي';
+  }
+}
+
+function cell(v, cls){
+  const td=document.createElement('td');
+  if(v===null||v===undefined){ td.innerHTML='<span class="dash">—</span>'; }
+  else { td.textContent=String(v); }
+  if(cls) td.className=cls;
+  return td;
+}
+
+function render(name, rows){
+  $('who').textContent = name;
+  const r0 = rows[0];
+  $('stageLine').textContent = r0.stage + ' — الدراسة ' + r0.section + ' — عدد المواد: ' + rows.length;
+  const tb=$('rows'); tb.innerHTML='';
+  const teachers=new Set();
+  rows.forEach(r=>{
+    if(r.teacher) teachers.add(r.teacher);
+    const tr=document.createElement('tr');
+    const c=document.createElement('td'); c.className='course'; c.textContent=r.course; tr.appendChild(c);
+    tr.appendChild(cell(r.continuous));
+    // attend column: absent → غائب
+    const a=document.createElement('td');
+    if(r.attend_absent){ a.innerHTML='<span class="absent">غائب</span>'; }
+    else if(r.attend===null||r.attend===undefined){ a.innerHTML='<span class="dash">—</span>'; }
+    else { a.textContent=String(r.attend); }
+    tr.appendChild(a);
+    tr.appendChild(cell(r.total,'total'));
+    tb.appendChild(tr);
+  });
+  $('result').style.display='block';
+  $('result').scrollIntoView({behavior:'smooth',block:'start'});
+}
+
+btn.addEventListener('click', lookup);
+nameInput.addEventListener('keydown', e=>{ if(e.key==='Enter') lookup(); });
+</script>
+</body>
+</html>
